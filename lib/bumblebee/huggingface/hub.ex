@@ -76,13 +76,33 @@ defmodule Bumblebee.HuggingFace.Hub do
          {:ok, etag} <- fetch_etag(response) do
       download_url =
         if response.status in 300..399 do
-          HTTP.get_header(response, "location")
+          response
+          |> HTTP.get_header("location")
+          |> normalize_redirect(url)
         else
           url
         end
 
       {:ok, etag, download_url}
     end
+  end
+
+  # Normalizes redirects to always return an absolute URL.
+  defp normalize_redirect(nil, original), do: original
+
+  defp normalize_redirect(<<"http", _::binary>> = location, _original), do: location
+
+  defp normalize_redirect("//" <> rest, original) do
+    (URI.parse(original).scheme || "https") <> "://" <> rest
+  end
+
+  defp normalize_redirect(location, original) do
+    original
+    |> URI.parse()
+    |> URI.merge(location)
+    |> URI.to_string()
+  rescue
+    ArgumentError -> original
   end
 
   defp finish_request(:ok), do: :ok
